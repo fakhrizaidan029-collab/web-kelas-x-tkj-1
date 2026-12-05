@@ -1250,24 +1250,26 @@ function toggleSidebar() {
     }
 }
 
-       // ==========================================
-        // GALERI KELAS: IMGBB (GAMBAR) + FIREBASE FIRESTORE (DATABASE TEKS)
+      // ==========================================
+        // GALERI KELAS: KOMPRESI OTOMATIS + IMGBB + FIREBASE
         // ==========================================
 
         // 1. Masukkan API Key ImgBB Anda di sini
-        const IMGBB_API_KEY = "bf0ca2bf457ee7af23825d6e4360c1ac"; 
+        const IMGBB_API_KEY = "42ced242b11f37907c0c01fa66b99e29"; 
 
-        // 2. Masukkan Konfigurasi Firebase Firestore Anda di sini (Ambil di Firebase Console)
+        // 2. Masukkan Konfigurasi Firebase Firestore Anda di sini
         const firebaseConfig = {
-            apiKey: "API_KEY_FIREBASE",
-            authDomain: "PROJEK_ANDA.firebaseapp.com",
-            projectId: "PROJEK_ANDA",
-            storageBucket: "PROJEK_ANDA.appspot.com",
-            messagingSenderId: "ID_ANDA",
-            appId: "APP_ID_ANDA"
-        };
+  apiKey: "AIzaSyChqopxqv9hZk8bolNcrIIivYz2Ox3EMjA",
+  authDomain: "x-tkj-1-galeri.firebaseapp.com",
+  projectId: "x-tkj-1-galeri",
+  storageBucket: "x-tkj-1-galeri.firebasestorage.app",
+  messagingSenderId: "214204457897",
+  appId: "1:214204457897:web:39e131977493dae34fdab8",
+  measurementId: "G-BY612Y2QHR"
+};
 
-        // Inisialisasi Firebase (Hanya Database Firestore saja, tanpa Storage)
+
+        // Inisialisasi Firebase
         if (!firebase.apps.length) {
             firebase.initializeApp(firebaseConfig);
         }
@@ -1299,7 +1301,43 @@ function toggleSidebar() {
             }
         }
 
-        // Proses Upload: Kirim Gambar ke ImgBB, lalu simpan Link-nya ke Firestore Database
+        // Fungsi Kompres Gambar Otomatis (Mempercepat Upload)
+        function compressAndUpload(file, callback) {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = function(event) {
+                const img = new Image();
+                img.src = event.target.result;
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    let width = img.width;
+                    let height = img.height;
+
+                    // Batasi lebar maksimal 900px agar ukuran file kecil tapi tetap jernih
+                    const maxWidth = 900;
+                    if (width > maxWidth) {
+                        height = Math.round((height * maxWidth) / width);
+                        width = maxWidth;
+                    }
+
+                    canvas.width = width;
+                    canvas.height = height;
+                    const ctx = canvas.getContext('2d');
+                    ctx.drawImage(img, 0, 0, width, height);
+
+                    // Ubah ke format JPEG dengan kualitas 75%
+                    canvas.toBlob(function(blob) {
+                        const compressedFile = new File([blob], file.name, {
+                            type: 'image/jpeg',
+                            lastModified: Date.now()
+                        });
+                        callback(compressedFile);
+                    }, 'image/jpeg', 0.75);
+                };
+            };
+        }
+
+        // Proses Upload: Kompres -> Kirim ke ImgBB -> Simpan Link ke Firebase
         function handleUploadPhoto(event) {
             event.preventDefault();
 
@@ -1310,60 +1348,62 @@ function toggleSidebar() {
             const btnSubmit = document.getElementById('btn-submit-foto');
 
             if (!fileInput.files || !fileInput.files[0]) return;
-            const file = fileInput.files[0];
+            const originalFile = fileInput.files[0];
 
-            btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Mengunggah...';
+            btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Mengompres & Mengunggah...';
             btnSubmit.disabled = true;
 
-            // 1. Upload file gambar ke ImgBB
-            const formData = new FormData();
-            formData.append("image", file);
+            // Jalankan kompresi otomatis terlebih dahulu
+            compressAndUpload(originalFile, function(compressedFile) {
+                
+                // Setelah dikompres, kirim ke ImgBB
+                const formData = new FormData();
+                formData.append("image", compressedFile);
 
-            fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
-                method: "POST",
-                body: formData
-            })
-            .then(response => response.json())
-            .then(data => {
-                if (data.success) {
-                    const imageUrl = data.data.url; // Link publik dari ImgBB
+                fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+                    method: "POST",
+                    body: formData
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.success) {
+                        const imageUrl = data.data.url;
 
-                    // 2. Simpan data teks & link gambar ke Firebase Firestore Database
-                    return db.collection('galeri_kenangan').add({
-                        src: imageUrl,
-                        judul: judul,
-                        deskripsi: deskripsi,
-                        kategori: kategori,
-                        rotateClass: Math.random() > 0.5 ? 'rotate-1' : '-rotate-1',
-                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-                    });
-                } else {
-                    throw new Error('Gagal mengunggah ke ImgBB. Periksa API Key Anda.');
-                }
-            })
-            .then(() => {
-                // Reset form & tutup
-                document.getElementById('form-upload-kenangan').reset();
-                document.getElementById('preview-wrapper').classList.add('hidden');
-                toggleUploadForm();
-                alert('Berhasil! Foto kenangan berhasil diunggah dan tersinkron ke semua perangkat.');
-            })
-            .catch(error => {
-                console.error("Error:", error);
-                alert('Terjadi kesalahan saat mengunggah foto.');
-            })
-            .finally(() => {
-                btnSubmit.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Tempel ke Album';
-                btnSubmit.disabled = false;
+                        // Simpan link dan data teks ke Firebase Firestore
+                        return db.collection('galeri_kenangan').add({
+                            src: imageUrl,
+                            judul: judul,
+                            deskripsi: deskripsi,
+                            kategori: kategori,
+                            rotateClass: Math.random() > 0.5 ? 'rotate-1' : '-rotate-1',
+                            createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                        });
+                    } else {
+                        throw new Error('Gagal mengunggah ke ImgBB. Periksa API Key Anda.');
+                    }
+                })
+                .then(() => {
+                    document.getElementById('form-upload-kenangan').reset();
+                    document.getElementById('preview-wrapper').classList.add('hidden');
+                    toggleUploadForm();
+                    alert('Berhasil! Foto kenangan berhasil diunggah.');
+                })
+                .catch(error => {
+                    console.error("Error:", error);
+                    alert('Terjadi kesalahan saat mengunggah foto.');
+                })
+                .finally(() => {
+                    btnSubmit.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Tempel ke Album';
+                    btnSubmit.disabled = false;
+                });
             });
         }
 
-        // Ambil data foto secara Real-time dari Firestore agar tampil di semua device
+        // Ambil data foto secara Real-time dari Firestore
         function loadCloudGallery() {
             const galleryGrid = document.getElementById('gallery-grid');
 
             db.collection('galeri_kenangan').orderBy('createdAt', 'desc').onSnapshot(snapshot => {
-                // Hapus elemen dinamis lama agar tidak menumpuk
                 const oldDynamicItems = galleryGrid.querySelectorAll('.dynamic-photo');
                 oldDynamicItems.forEach(el => el.remove());
 
@@ -1434,7 +1474,6 @@ function toggleSidebar() {
             });
         }
 
-        // Jalankan fungsi saat halaman dimuat
         window.addEventListener('DOMContentLoaded', loadCloudGallery);
     </script>
 </body>
