@@ -1251,9 +1251,28 @@ function toggleSidebar() {
 }
 
        // ==========================================
-        // ALTERNATIF: UPLOAD FOTO MENGGUNAKAN IMGBB API
+        // GALERI KELAS: IMGBB (GAMBAR) + FIREBASE FIRESTORE (DATABASE TEKS)
         // ==========================================
-        const IMGBB_API_KEY = "bf0ca2bf457ee7af23825d6e4360c1ac"; // Ganti dengan API Key ImgBB Anda
+
+        // 1. Masukkan API Key ImgBB Anda di sini
+        const IMGBB_API_KEY = "bf0ca2bf457ee7af23825d6e4360c1ac"; 
+
+        // 2. Masukkan Konfigurasi Firebase Firestore Anda di sini (Ambil di Firebase Console)
+        const firebaseConfig = {
+            apiKey: "API_KEY_FIREBASE",
+            authDomain: "PROJEK_ANDA.firebaseapp.com",
+            projectId: "PROJEK_ANDA",
+            storageBucket: "PROJEK_ANDA.appspot.com",
+            messagingSenderId: "ID_ANDA",
+            appId: "APP_ID_ANDA"
+        };
+
+        // Inisialisasi Firebase (Hanya Database Firestore saja, tanpa Storage)
+        if (!firebase.apps.length) {
+            firebase.initializeApp(firebaseConfig);
+        }
+        const db = firebase.firestore();
+
         let currentActiveCategory = 'all';
 
         // Buka / Tutup Form Upload
@@ -1280,7 +1299,7 @@ function toggleSidebar() {
             }
         }
 
-        // Proses Upload Foto ke ImgBB & Simpan ke localStorage
+        // Proses Upload: Kirim Gambar ke ImgBB, lalu simpan Link-nya ke Firestore Database
         function handleUploadPhoto(event) {
             event.preventDefault();
 
@@ -1296,7 +1315,7 @@ function toggleSidebar() {
             btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Mengunggah...';
             btnSubmit.disabled = true;
 
-            // Siapkan form data untuk dikirim ke ImgBB
+            // 1. Upload file gambar ke ImgBB
             const formData = new FormData();
             formData.append("image", file);
 
@@ -1307,36 +1326,31 @@ function toggleSidebar() {
             .then(response => response.json())
             .then(data => {
                 if (data.success) {
-                    const imageUrl = data.data.url; // URL gambar publik dari ImgBB
+                    const imageUrl = data.data.url; // Link publik dari ImgBB
 
-                    // Simpan data ke localStorage browser
-                    const newPhoto = {
-                        id: Date.now(),
+                    // 2. Simpan data teks & link gambar ke Firebase Firestore Database
+                    return db.collection('galeri_kenangan').add({
                         src: imageUrl,
                         judul: judul,
                         deskripsi: deskripsi,
                         kategori: kategori,
-                        rotateClass: Math.random() > 0.5 ? 'rotate-1' : '-rotate-1'
-                    };
-
-                    const savedPhotos = JSON.parse(localStorage.getItem('xtkj1_galeri_kenangan')) || [];
-                    savedPhotos.unshift(newPhoto);
-                    localStorage.setItem('xtkj1_galeri_kenangan', JSON.stringify(savedPhotos));
-
-                    renderUploadedPhotos();
-
-                    // Reset form & tutup
-                    document.getElementById('form-upload-kenangan').reset();
-                    document.getElementById('preview-wrapper').classList.add('hidden');
-                    toggleUploadForm();
-                    alert('Berhasil! Foto kenangan berhasil diunggah.');
+                        rotateClass: Math.random() > 0.5 ? 'rotate-1' : '-rotate-1',
+                        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+                    });
                 } else {
-                    alert('Gagal mengunggah gambar ke server ImgBB. Periksa kembali API Key Anda.');
+                    throw new Error('Gagal mengunggah ke ImgBB. Periksa API Key Anda.');
                 }
+            })
+            .then(() => {
+                // Reset form & tutup
+                document.getElementById('form-upload-kenangan').reset();
+                document.getElementById('preview-wrapper').classList.add('hidden');
+                toggleUploadForm();
+                alert('Berhasil! Foto kenangan berhasil diunggah dan tersinkron ke semua perangkat.');
             })
             .catch(error => {
                 console.error("Error:", error);
-                alert('Terjadi kesalahan jaringan saat mengunggah.');
+                alert('Terjadi kesalahan saat mengunggah foto.');
             })
             .finally(() => {
                 btnSubmit.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Tempel ke Album';
@@ -1344,49 +1358,54 @@ function toggleSidebar() {
             });
         }
 
-        // Menampilkan foto yang tersimpan
-        function renderUploadedPhotos() {
+        // Ambil data foto secara Real-time dari Firestore agar tampil di semua device
+        function loadCloudGallery() {
             const galleryGrid = document.getElementById('gallery-grid');
-            
-            const oldDynamicItems = galleryGrid.querySelectorAll('.dynamic-photo');
-            oldDynamicItems.forEach(el => el.remove());
 
-            const savedPhotos = JSON.parse(localStorage.getItem('xtkj1_galeri_kenangan')) || [];
+            db.collection('galeri_kenangan').orderBy('createdAt', 'desc').onSnapshot(snapshot => {
+                // Hapus elemen dinamis lama agar tidak menumpuk
+                const oldDynamicItems = galleryGrid.querySelectorAll('.dynamic-photo');
+                oldDynamicItems.forEach(el => el.remove());
 
-            savedPhotos.forEach(photo => {
-                const card = document.createElement('div');
-                card.className = `gallery-item dynamic-photo ${photo.kategori} polaroid-card ${photo.rotateClass || 'rotate-1'} cursor-pointer group`;
-                
-                if (currentActiveCategory !== 'all' && photo.kategori !== currentActiveCategory) {
-                    card.style.display = 'none';
-                }
+                snapshot.forEach(doc => {
+                    const photo = doc.data();
+                    const photoId = doc.id;
 
-                card.innerHTML = `
-                    <div class="push-pin"></div>
-                    <button onclick="deleteUploadedPhoto(event, ${photo.id})" title="Hapus Foto"
-                        class="absolute top-2 right-2 bg-red-700 text-white w-6 h-6 rounded-full text-xs opacity-80 hover:opacity-100 shadow z-10 flex items-center justify-center">
-                        <i class="fa-solid fa-trash-can text-[10px]"></i>
-                    </button>
-                    <img src="${photo.src}" alt="${photo.judul}" class="w-full h-48 object-cover border border-stone-200">
-                    <p class="font-handwritten text-xl text-stone-800 text-center mt-3">${photo.judul}</p>
-                `;
+                    const card = document.createElement('div');
+                    card.className = `gallery-item dynamic-photo ${photo.kategori} polaroid-card ${photo.rotateClass || 'rotate-1'} cursor-pointer group`;
+                    
+                    if (currentActiveCategory !== 'all' && photo.kategori !== currentActiveCategory) {
+                        card.style.display = 'none';
+                    }
 
-                card.addEventListener('click', function() {
-                    openModal(photo.src, photo.deskripsi || photo.judul);
+                    card.innerHTML = `
+                        <div class="push-pin"></div>
+                        <button onclick="deleteCloudPhoto(event, '${photoId}')" title="Hapus Foto"
+                            class="absolute top-2 right-2 bg-red-700 text-white w-6 h-6 rounded-full text-xs opacity-80 hover:opacity-100 shadow z-10 flex items-center justify-center">
+                            <i class="fa-solid fa-trash-can text-[10px]"></i>
+                        </button>
+                        <img src="${photo.src}" alt="${photo.judul}" class="w-full h-48 object-cover border border-stone-200">
+                        <p class="font-handwritten text-xl text-stone-800 text-center mt-3">${photo.judul}</p>
+                    `;
+
+                    card.addEventListener('click', function() {
+                        openModal(photo.src, photo.deskripsi || photo.judul);
+                    });
+
+                    galleryGrid.appendChild(card);
                 });
-
-                galleryGrid.appendChild(card);
             });
         }
 
-        // Hapus foto
-        function deleteUploadedPhoto(event, photoId) {
+        // Hapus foto dari database cloud
+        function deleteCloudPhoto(event, docId) {
             event.stopPropagation();
-            if (confirm('Yakin ingin menghapus foto kenangan ini?')) {
-                let savedPhotos = JSON.parse(localStorage.getItem('xtkj1_galeri_kenangan')) || [];
-                savedPhotos = savedPhotos.filter(item => item.id !== photoId);
-                localStorage.setItem('xtkj1_galeri_kenangan', JSON.stringify(savedPhotos));
-                renderUploadedPhotos();
+            if (confirm('Yakin ingin menghapus foto kenangan ini dari galeri online?')) {
+                db.collection('galeri_kenangan').doc(docId).delete().then(() => {
+                    alert('Foto berhasil dihapus.');
+                }).catch(error => {
+                    console.error("Gagal menghapus:", error);
+                });
             }
         }
 
@@ -1415,7 +1434,8 @@ function toggleSidebar() {
             });
         }
 
-        window.addEventListener('DOMContentLoaded', renderUploadedPhotos);
+        // Jalankan fungsi saat halaman dimuat
+        window.addEventListener('DOMContentLoaded', loadCloudGallery);
     </script>
 </body>
 </html>
