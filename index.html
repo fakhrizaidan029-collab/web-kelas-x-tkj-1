@@ -121,6 +121,11 @@
             object-fit: cover;
         }
     </style>
+
+    <!-- Firebase App SDK (Compat Version) -->
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-storage-compat.js"></script>
 </head>
 <body class="min-h-screen flex flex-col justify-between selection:bg-maroonClassic selection:text-white">
 
@@ -892,61 +897,104 @@
                 <p class="font-serifClassic text-stone-600 text-sm mt-1">Dokumentasi kenangan, dan kebersamaan di SMKN 2 Cilaku</p>
             </div>
 
-            <!-- Filter Kategori Foto -->
-            <div class="flex flex-wrap justify-center gap-2 mb-6">
-                <button onclick="filterGallery('all')" class="gallery-filter-btn active font-typewriter text-xs px-3 py-1 bg-navyClassic text-white rounded">Semua Foto</button>
-                <button onclick="filterGallery('RANDOM')" class="gallery-filter-btn font-typewriter text-xs px-3 py-1 bg-stone-300 text-stone-800 rounded hover:bg-stone-400">RANDOM</button>
-                <button onclick="filterGallery('acara')" class="gallery-filter-btn font-typewriter text-xs px-3 py-1 bg-stone-300 text-stone-800 rounded hover:bg-stone-400">Kegiatan Sekolah</button>
-                <button onclick="filterGallery('santai')" class="gallery-filter-btn font-typewriter text-xs px-3 py-1 bg-stone-300 text-stone-800 rounded hover:bg-stone-400">Kebersamaan</button>
+            <!-- Tombol Buka Form Upload & Filter Kategori -->
+            <div class="flex flex-col sm:flex-row justify-between items-center gap-4 bg-paperBg p-4 border-2 border-stone-300 rounded-sm shadow-sm">
+                <!-- Filter Kategori Foto -->
+                <div class="flex flex-wrap justify-center gap-2">
+                    <button onclick="filterGallery('all', this)" class="gallery-filter-btn active font-typewriter text-xs px-3 py-1.5 bg-navyClassic text-white rounded transition">Semua Foto</button>
+                    <button onclick="filterGallery('RANDOM', this)" class="gallery-filter-btn font-typewriter text-xs px-3 py-1.5 bg-stone-300 text-stone-800 rounded hover:bg-stone-400 transition">RANDOM</button>
+                    <button onclick="filterGallery('acara', this)" class="gallery-filter-btn font-typewriter text-xs px-3 py-1.5 bg-stone-300 text-stone-800 rounded hover:bg-stone-400 transition">Kegiatan Sekolah</button>
+                    <button onclick="filterGallery('santai', this)" class="gallery-filter-btn font-typewriter text-xs px-3 py-1.5 bg-stone-300 text-stone-800 rounded hover:bg-stone-400 transition">Kebersamaan</button>
+                </div>
+
+                <!-- Tombol Tambah Kenangan -->
+                <button onclick="toggleUploadForm()" class="bg-maroonClassic text-goldAccent border border-goldAccent font-typewriter text-xs px-4 py-2 rounded shadow hover:bg-red-900 active:scale-95 transition flex items-center gap-2">
+                    <i class="fa-solid fa-camera-retro"></i> + Upload Kenangan Baru
+                </button>
             </div>
 
-            <!-- Grid Foto Polaroid -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+            <!-- FORM UPLOAD FOTO KENANGAN (Tersembunyi secara default) -->
+            <div id="upload-form-container" class="hidden paper-card p-6 classic-border max-w-xl mx-auto transition-all">
+                <div class="flex justify-between items-center border-b border-stone-300 pb-2 mb-4">
+                    <h3 class="font-titleClassic text-lg text-navyClassic font-bold">
+                        <i class="fa-solid fa-cloud-arrow-up mr-2 text-maroonClassic"></i>Abadikan Momen Baru
+                    </h3>
+                    <button onclick="toggleUploadForm()" class="text-stone-500 hover:text-maroonClassic font-bold text-lg">&times;</button>
+                </div>
+
+                <form id="form-upload-kenangan" onsubmit="handleUploadPhoto(event)" class="space-y-4 font-serifClassic text-xs">
+                    <!-- Input File Foto -->
+                    <div>
+                        <label class="block font-bold text-stone-700 mb-1">Pilih Foto Kenangan:</label>
+                        <input type="file" id="input-foto" accept="image/*" required onchange="previewSelectedImage(event)"
+                            class="w-full p-2 border border-stone-400 bg-white rounded text-stone-700 file:mr-3 file:py-1 file:px-3 file:rounded file:border-0 file:text-xs file:font-typewriter file:bg-navyClassic file:text-white hover:file:bg-slate-800">
+                        
+                        <!-- Preview Gambar Sebelum Diupload -->
+                        <div id="preview-wrapper" class="hidden mt-3 text-center">
+                            <img id="image-preview" src="" alt="Preview" class="max-h-40 mx-auto border-4 border-white shadow-md">
+                        </div>
+                    </div>
+
+                    <!-- Judul / Caption Pendek (Untuk tulisan di bawah Polaroid) -->
+                    <div>
+                        <label class="block font-bold text-stone-700 mb-1">Judul Singkat (Tampil di Polaroid):</label>
+                        <input type="text" id="input-judul" placeholder="Contoh: Praktik Kabel LAN Bareng" maxlength="35" required
+                            class="w-full p-2 border border-stone-400 bg-white rounded focus:outline-none focus:border-navyClassic">
+                    </div>
+
+                    <!-- Deskripsi Lengkap (Tampil saat foto diklik) -->
+                    <div>
+                        <label class="block font-bold text-stone-700 mb-1">Cerita / Deskripsi Kenangan:</label>
+                        <textarea id="input-deskripsi" rows="2" placeholder="Ceritakan sedikit tentang momen ini..." required
+                            class="w-full p-2 border border-stone-400 bg-white rounded focus:outline-none focus:border-navyClassic"></textarea>
+                    </div>
+
+                    <!-- Pilihan Kategori -->
+                    <div>
+                        <label class="block font-bold text-stone-700 mb-1">Kategori Album:</label>
+                        <select id="input-kategori" class="w-full p-2 border border-stone-400 bg-white rounded focus:outline-none focus:border-navyClassic">
+                            <option value="santai">Kebersamaan</option>
+                            <option value="acara">Kegiatan Sekolah</option>
+                            <option value="RANDOM">RANDOM</option>
+                        </select>
+                    </div>
+
+                    <div class="flex justify-end gap-2 pt-2">
+                        <button type="button" onclick="toggleUploadForm()" class="px-4 py-2 bg-stone-300 text-stone-800 font-typewriter rounded hover:bg-stone-400">Batal</button>
+                        <button type="submit" id="btn-submit-foto" class="px-4 py-2 bg-navyClassic text-goldAccent font-typewriter font-bold rounded shadow hover:bg-slate-800">
+                            <i class="fa-solid fa-check mr-1"></i> Tempel ke Album
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Grid Foto Polaroid (Wadah Utama) -->
+            <div id="gallery-grid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
                 
-                <!-- Foto 1 -->
-                <div class="gallery-item santai polaroid-card -rotate-1 cursor-pointer" onclick="openModal('Fotbar.jpeg', 'Foto saat perayaan hari SANTRI di SMKN 2 Cilaku')">
+                <!-- Foto Bawaan 1 -->
+                <div class="gallery-item santai polaroid-card -rotate-1 cursor-pointer" onclick="openModal('fotbar.jpeg', 'Foto saat perayaan hari SANTRI di SMKN 2 Cilaku')">
                     <div class="push-pin"></div>
                     <img src="fotbar.jpeg" class="w-full h-48 object-cover border border-stone-200">
                     <p class="font-handwritten text-xl text-stone-800 text-center mt-3">Perayaan Hari SANTRI</p>
                 </div>
 
-                <!-- Foto 2 -->
+                <!-- Foto Bawaan 2 -->
                 <div class="gallery-item acara polaroid-card rotate-2 cursor-pointer" onclick="openModal('Foto1.jpeg', 'Foto saat perayaan hari SANTRI di SMKN 2 Cilaku')">
                     <div class="push-pin"></div>
                     <img src="Foto1.jpeg" class="w-full h-48 object-cover border border-stone-200">
                     <p class="font-handwritten text-xl text-stone-800 text-center mt-3">Hari Santri SMKDA</p>
                 </div>
 
-                <!-- Foto 3 -->
-                <div class="gallery-item santai polaroid-card -rotate-2 cursor-pointer" onclick="openModal('eweuhan', 'eweuh dokumenan')">
+                <!-- Foto Bawaan 3 -->
+                <div class="gallery-item santai polaroid-card -rotate-2 cursor-pointer" onclick="openModal('guru1.jpeg', 'Foto saat merayakan hari guru nasional')">
                     <div class="push-pin"></div>
                     <img src="guru1.jpeg" class="w-full h-48 object-cover border border-stone-200">
                     <p class="font-handwritten text-xl text-stone-800 text-center mt-3">Hari Guru Nasional</p>
                 </div>
 
-                <!-- Foto 4 -->
-                <div class="gallery-item belajar polaroid-card rotate-1 cursor-pointer" onclick="openModal('eweuhan', 'eweuh dokumenan')">
-                    <div class="push-pin"></div>
-                    <img src="eweuhan" class="w-full h-48 object-cover border border-stone-200">
-                    <p class="font-handwritten text-xl text-stone-800 text-center mt-3">Pelajaran Produktif & Informatika</p>
-                </div>
-
-                <!-- Foto 5 -->
-                <div class="gallery-item acara polaroid-card -rotate-1 cursor-pointer" onclick="openModal('eweuhan', 'eweuh dokumenan')">
-                    <div class="push-pin"></div>
-                    <img src="eweuhan" class="w-full h-48 object-cover border border-stone-200">
-                    <p class="font-handwritten text-xl text-stone-800 text-center mt-3">Jam Olahraga / PJOK</p>
-                </div>
-
-                <!-- Foto 6 -->
-                <div class="gallery-item santai polaroid-card rotate-2 cursor-pointer" onclick="openModal('eweuhan', 'eweuh dokumenan')">
-                    <div class="push-pin"></div>
-                    <img src="eweuhan" class="w-full h-48 object-cover border border-stone-200">
-                    <p class="font-handwritten text-xl text-stone-800 text-center mt-3">Friday Clean-Up Bersama</p>
-                </div>
-
             </div>
-        </section>
+        </section>    
+    
 
     </main>
 
@@ -1201,6 +1249,173 @@ function toggleSidebar() {
         overlay.classList.add('hidden');
     }
 }
+
+       // ==========================================
+        // ALTERNATIF: UPLOAD FOTO MENGGUNAKAN IMGBB API
+        // ==========================================
+        const IMGBB_API_KEY = "bf0ca2bf457ee7af23825d6e4360c1ac"; // Ganti dengan API Key ImgBB Anda
+        let currentActiveCategory = 'all';
+
+        // Buka / Tutup Form Upload
+        function toggleUploadForm() {
+            const formContainer = document.getElementById('upload-form-container');
+            formContainer.classList.toggle('hidden');
+        }
+
+        // Preview Gambar sebelum di-upload
+        function previewSelectedImage(event) {
+            const file = event.target.files[0];
+            const previewWrapper = document.getElementById('preview-wrapper');
+            const previewImg = document.getElementById('image-preview');
+
+            if (file) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    previewImg.src = e.target.result;
+                    previewWrapper.classList.remove('hidden');
+                };
+                reader.readAsDataURL(file);
+            } else {
+                previewWrapper.classList.add('hidden');
+            }
+        }
+
+        // Proses Upload Foto ke ImgBB & Simpan ke localStorage
+        function handleUploadPhoto(event) {
+            event.preventDefault();
+
+            const fileInput = document.getElementById('input-foto');
+            const judul = document.getElementById('input-judul').value.trim();
+            const deskripsi = document.getElementById('input-deskripsi').value.trim();
+            const kategori = document.getElementById('input-kategori').value;
+            const btnSubmit = document.getElementById('btn-submit-foto');
+
+            if (!fileInput.files || !fileInput.files[0]) return;
+            const file = fileInput.files[0];
+
+            btnSubmit.innerHTML = '<i class="fa-solid fa-spinner fa-spin mr-1"></i> Mengunggah...';
+            btnSubmit.disabled = true;
+
+            // Siapkan form data untuk dikirim ke ImgBB
+            const formData = new FormData();
+            formData.append("image", file);
+
+            fetch(`https://api.imgbb.com/1/upload?key=${IMGBB_API_KEY}`, {
+                method: "POST",
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) {
+                    const imageUrl = data.data.url; // URL gambar publik dari ImgBB
+
+                    // Simpan data ke localStorage browser
+                    const newPhoto = {
+                        id: Date.now(),
+                        src: imageUrl,
+                        judul: judul,
+                        deskripsi: deskripsi,
+                        kategori: kategori,
+                        rotateClass: Math.random() > 0.5 ? 'rotate-1' : '-rotate-1'
+                    };
+
+                    const savedPhotos = JSON.parse(localStorage.getItem('xtkj1_galeri_kenangan')) || [];
+                    savedPhotos.unshift(newPhoto);
+                    localStorage.setItem('xtkj1_galeri_kenangan', JSON.stringify(savedPhotos));
+
+                    renderUploadedPhotos();
+
+                    // Reset form & tutup
+                    document.getElementById('form-upload-kenangan').reset();
+                    document.getElementById('preview-wrapper').classList.add('hidden');
+                    toggleUploadForm();
+                    alert('Berhasil! Foto kenangan berhasil diunggah.');
+                } else {
+                    alert('Gagal mengunggah gambar ke server ImgBB. Periksa kembali API Key Anda.');
+                }
+            })
+            .catch(error => {
+                console.error("Error:", error);
+                alert('Terjadi kesalahan jaringan saat mengunggah.');
+            })
+            .finally(() => {
+                btnSubmit.innerHTML = '<i class="fa-solid fa-check mr-1"></i> Tempel ke Album';
+                btnSubmit.disabled = false;
+            });
+        }
+
+        // Menampilkan foto yang tersimpan
+        function renderUploadedPhotos() {
+            const galleryGrid = document.getElementById('gallery-grid');
+            
+            const oldDynamicItems = galleryGrid.querySelectorAll('.dynamic-photo');
+            oldDynamicItems.forEach(el => el.remove());
+
+            const savedPhotos = JSON.parse(localStorage.getItem('xtkj1_galeri_kenangan')) || [];
+
+            savedPhotos.forEach(photo => {
+                const card = document.createElement('div');
+                card.className = `gallery-item dynamic-photo ${photo.kategori} polaroid-card ${photo.rotateClass || 'rotate-1'} cursor-pointer group`;
+                
+                if (currentActiveCategory !== 'all' && photo.kategori !== currentActiveCategory) {
+                    card.style.display = 'none';
+                }
+
+                card.innerHTML = `
+                    <div class="push-pin"></div>
+                    <button onclick="deleteUploadedPhoto(event, ${photo.id})" title="Hapus Foto"
+                        class="absolute top-2 right-2 bg-red-700 text-white w-6 h-6 rounded-full text-xs opacity-80 hover:opacity-100 shadow z-10 flex items-center justify-center">
+                        <i class="fa-solid fa-trash-can text-[10px]"></i>
+                    </button>
+                    <img src="${photo.src}" alt="${photo.judul}" class="w-full h-48 object-cover border border-stone-200">
+                    <p class="font-handwritten text-xl text-stone-800 text-center mt-3">${photo.judul}</p>
+                `;
+
+                card.addEventListener('click', function() {
+                    openModal(photo.src, photo.deskripsi || photo.judul);
+                });
+
+                galleryGrid.appendChild(card);
+            });
+        }
+
+        // Hapus foto
+        function deleteUploadedPhoto(event, photoId) {
+            event.stopPropagation();
+            if (confirm('Yakin ingin menghapus foto kenangan ini?')) {
+                let savedPhotos = JSON.parse(localStorage.getItem('xtkj1_galeri_kenangan')) || [];
+                savedPhotos = savedPhotos.filter(item => item.id !== photoId);
+                localStorage.setItem('xtkj1_galeri_kenangan', JSON.stringify(savedPhotos));
+                renderUploadedPhotos();
+            }
+        }
+
+        // Filter kategori galeri
+        function filterGallery(category, btnElement) {
+            currentActiveCategory = category;
+            const items = document.querySelectorAll('.gallery-item');
+            const filterBtns = document.querySelectorAll('.gallery-filter-btn');
+
+            filterBtns.forEach(btn => {
+                btn.classList.remove('bg-navyClassic', 'text-white');
+                btn.classList.add('bg-stone-300', 'text-stone-800');
+            });
+
+            if (btnElement) {
+                btnElement.classList.remove('bg-stone-300', 'text-stone-800');
+                btnElement.classList.add('bg-navyClassic', 'text-white');
+            }
+
+            items.forEach(item => {
+                if (category === 'all' || item.classList.contains(category)) {
+                    item.style.display = 'block';
+                } else {
+                    item.style.display = 'none';
+                }
+            });
+        }
+
+        window.addEventListener('DOMContentLoaded', renderUploadedPhotos);
     </script>
 </body>
 </html>
